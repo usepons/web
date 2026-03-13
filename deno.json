@@ -1,0 +1,35 @@
+{
+  "name": "@pons/web",
+  "version": "0.1.7",
+  "license": "MIT",
+  "exports": "./serve.ts",
+  "imports": {
+    "react": "npm:react@^19.1.0",
+    "react/jsx-runtime": "npm:react@^19.1.0/jsx-runtime",
+    "react-dom/client": "npm:react-dom@^19.1.0/client",
+    "react-router": "npm:react-router@^7.13.0",
+    "react-markdown": "npm:react-markdown@^10.1.0",
+    "remark-gfm": "npm:remark-gfm@^4.0.1",
+    "lucide-react": "npm:lucide-react@^0.454.0",
+    "vite": "npm:vite@^6.3.5",
+    "@vitejs/plugin-react": "npm:@vitejs/plugin-react@^4.5.2",
+    "@tailwindcss/vite": "npm:@tailwindcss/vite@^4.1.9",
+    "tailwindcss": "npm:tailwindcss@^4.1.9"
+  },
+  "tasks": {
+    "dev": "npx vite",
+    "build": "npx vite build",
+    "preview": "npx vite preview",
+    "serve": "deno run -A serve.ts",
+    "serve:bg": "deno run -A serve.ts -d",
+    "serve:stop": "deno run -A serve.ts stop"
+  },
+  "publish": {
+    "include": ["serve.ts", "dist/", "deno.json", "LICENSE"]
+  },
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "react",
+    "lib": ["dom", "dom.iterable", "es2022", "deno.ns"]
+  }
+}
