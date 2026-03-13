@@ -3,6 +3,7 @@
   "version": "0.1.7",
   "license": "MIT",
   "exports": "./serve.ts",
+  "nodeModulesDir": "auto",
   "imports": {
     "react": "npm:react@^19.1.0",
     "react/jsx-runtime": "npm:react@^19.1.0/jsx-runtime",
@@ -22,7 +23,8 @@
     "preview": "npx vite preview",
     "serve": "deno run -A serve.ts",
     "serve:bg": "deno run -A serve.ts -d",
-    "serve:stop": "deno run -A serve.ts stop"
+    "serve:stop": "deno run -A serve.ts stop",
+    "publish": "npx vite build && deno publish"
   },
   "publish": {
     "include": ["serve.ts", "dist/", "deno.json", "LICENSE"]
