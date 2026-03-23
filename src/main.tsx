@@ -20,17 +20,22 @@ async function bootstrap(): Promise<void> {
     return;
   }
 
-  // 3. Check if auth is enabled — if so, prompt will be shown by App
+  // 3. Check if auth is enabled — default to requiring auth unless explicitly disabled
   try {
     const res = await fetch(resolveApiUrl('/api/auth/status') as string);
     if (res.ok) {
       const data = await res.json();
-      if (data.authEnabled) {
+      // Auth is required unless the server explicitly says it's disabled
+      if (data.authEnabled !== false) {
         (window as unknown as Record<string, unknown>).__GATEWAY_AUTH_REQUIRED__ = true;
       }
+    } else {
+      // Cannot verify auth status — assume auth is required for safety
+      (window as unknown as Record<string, unknown>).__GATEWAY_AUTH_REQUIRED__ = true;
     }
   } catch {
-    // Gateway may not be reachable yet — WebSocket will retry with backoff
+    // Gateway not reachable — assume auth required; WebSocket will retry with backoff
+    (window as unknown as Record<string, unknown>).__GATEWAY_AUTH_REQUIRED__ = true;
   }
 }
 

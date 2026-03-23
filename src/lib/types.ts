@@ -58,6 +58,9 @@ export type WsInboundMessage =
   | { type: 'presence:delta'; entries: PresenceEntry[] }
   | { type: 'sandbox:created'; scopeKey: string; containerId: string }
   | { type: 'sandbox:destroyed'; scopeKey: string }
+  | { type: 'sandbox:updated'; sandboxId: string; status: string; files?: string[]; previewUrl?: string; channelId?: string; agentId?: string }
+  | { type: 'sandbox:preview'; sandboxId: string; previewUrl: string; channelId?: string; agentId?: string }
+  | { type: 'sandbox:output'; sandboxId: string; stream: 'stdout' | 'stderr'; data: string; channelId?: string; agentId?: string }
   | { type: 'remote:connected'; method: string; url?: string }
   | { type: 'remote:disconnected'; method: string }
   | { type: 'remote:error'; method: string; error: string }
@@ -534,12 +537,15 @@ export interface PresenceEntry {
 // ─── Sandbox Types ──────────────────────────────────────────
 
 export interface SandboxInfo {
-  scopeKey: string;
-  containerId: string;
-  status: 'running' | 'stopped' | 'created';
-  image: string;
+  id: string;
+  agentId: string;
+  sessionId: string;
+  label?: string;
+  status: 'created' | 'running' | 'stopped' | 'destroyed';
+  previewUrl?: string;
+  files: string[];
   createdAt: string;
-  lastUsedAt: string;
+  lastActiveAt: string;
 }
 
 // ─── Remote Access Types ────────────────────────────────────

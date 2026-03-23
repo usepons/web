@@ -112,9 +112,9 @@ export function ChatArea({ messages, agentName, operatorName, selectedAgent, age
             <div className="mb-5 flex items-center justify-center gap-4">
               <div className="flex items-center gap-1.5">
                 <Cpu className="h-3 w-3 text-muted-foreground" />
-                <span className="font-mono text-[10px] text-muted-foreground">{selectedAgent.model.model}</span>
+                <span className="font-mono text-[10px] text-muted-foreground">{selectedAgent.model?.model ?? (typeof selectedAgent.model === 'string' ? selectedAgent.model : '—')}</span>
               </div>
-              {selectedAgent.skills.length > 0 && (
+              {(selectedAgent.skills?.length ?? 0) > 0 && (
                 <div className="flex items-center gap-1.5">
                   <Wrench className="h-3 w-3 text-muted-foreground" />
                   <span className="font-mono text-[10px] text-muted-foreground">{selectedAgent.skills.length} skills</span>
@@ -162,7 +162,7 @@ export function ChatArea({ messages, agentName, operatorName, selectedAgent, age
               <Bot className="h-7 w-7 text-accent" />
             </div>
             <h2 className="mb-1 font-sans text-xl font-bold text-foreground">
-              CYBER<span className="text-accent">AGENCY</span>
+              <span className="text-accent">PONS</span>
             </h2>
             <p className="font-mono text-xs text-muted-foreground">
               Select an agent to start a new session
@@ -189,7 +189,7 @@ export function ChatArea({ messages, agentName, operatorName, selectedAgent, age
                         {agent.name}
                       </div>
                       <div className="mt-0.5 font-mono text-[9px] text-muted-foreground">
-                        {agent.skills.length} skill{agent.skills.length !== 1 ? 's' : ''}
+                        {agent.skills?.length ?? 0} skill{(agent.skills?.length ?? 0) !== 1 ? 's' : ''}
                       </div>
                     </div>
                     {/* Hover glow */}

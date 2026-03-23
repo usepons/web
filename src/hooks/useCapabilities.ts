@@ -4,7 +4,7 @@ import type { ModuleInfo, ModuleStatus } from '@/lib/types';
 
 /** Maps known service names to sidebar sections for documentation purposes.
  *  The hook itself is generic — any service name works. */
-// agentManager, sessionManager → agent module (Agents, Skills, Workflows, Sessions, Identities)
+// agents, sessions → agent module (Agents, Skills, Workflows, Sessions, Identities)
 // model-router → llm module (Models/Providers)
 // cost-tracker → llm module (Usage)
 

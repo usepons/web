@@ -192,10 +192,10 @@ export function Sidebar({
           <ChevronRight className="h-4 w-4" />
         </button>
         <div className="flex flex-col items-center gap-3">
-          {sectionVisible('sessionManager') && <MessageSquare className="h-4 w-4 text-accent" />}
-          {sectionVisible('agentManager') && <Bot className="h-4 w-4 text-muted-foreground" />}
-          {sectionVisible('agentManager') && <Wrench className="h-4 w-4 text-muted-foreground" />}
-          {sectionVisible('agentManager') && workflows && workflows.length > 0 && (
+          {sectionVisible('sessions') && <MessageSquare className="h-4 w-4 text-accent" />}
+          {sectionVisible('agents') && <Bot className="h-4 w-4 text-muted-foreground" />}
+          {sectionVisible('agents') && <Wrench className="h-4 w-4 text-muted-foreground" />}
+          {sectionVisible('agents') && workflows && workflows.length > 0 && (
             <button onClick={() => navigate('/workflows')} title="Workflows">
               <GitBranch className="h-4 w-4 text-muted-foreground hover:text-accent transition-colors" />
             </button>
@@ -227,7 +227,7 @@ export function Sidebar({
 
       <div className="flex-1 overflow-y-auto">
         {/* Sessions */}
-        {sectionVisible('sessionManager') && <div className={`border-b border-border ${degradedClass('sessionManager')}`}>
+        {sectionVisible('sessions') && <div className={`border-b border-border ${degradedClass('sessions')}`}>
           <div className="flex items-center justify-between px-3 py-2">
             <button
               onClick={() => toggleSection('sessions')}
@@ -235,7 +235,7 @@ export function Sidebar({
             >
               <span className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                 <MessageSquare className="h-3 w-3" />
-                Sessions {degradedDot('sessionManager')}
+                Sessions {degradedDot('sessions')}
                 {sessions.length > 0 && (
                   <span className="text-accent">{sessions.length}</span>
                 )}
@@ -406,7 +406,7 @@ export function Sidebar({
         </div>}
 
         {/* Agents */}
-        {sectionVisible('agentManager') && <div className={`border-b border-border ${degradedClass('agentManager')}`}>
+        {sectionVisible('agents') && <div className={`border-b border-border ${degradedClass('agents')}`}>
           <div className="flex items-center justify-between px-3 py-2">
             <button
               onClick={() => toggleSection('agents')}
@@ -414,7 +414,7 @@ export function Sidebar({
             >
               <span className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                 <Users className="h-3 w-3" />
-                Agents {degradedDot('agentManager')}
+                Agents {degradedDot('agents')}
                 {agents.length > 0 && (
                   <span className="text-accent">{agents.length}</span>
                 )}
@@ -472,14 +472,14 @@ export function Sidebar({
         </div>}
 
         {/* Identities */}
-        {sectionVisible('agentManager') && <div className={`border-b border-border ${degradedClass('agentManager')}`}>
+        {sectionVisible('agents') && <div className={`border-b border-border ${degradedClass('agents')}`}>
           <button
             onClick={() => toggleSection('identities')}
             className="flex w-full items-center justify-between px-3 py-2 text-left"
           >
             <span className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
               <Radio className="h-3 w-3" />
-              Identities {degradedDot('agentManager')}
+              Identities {degradedDot('agents')}
               {identities && identities.length > 0 && (
                 <span className="text-accent">{identities.length}</span>
               )}
@@ -548,7 +548,7 @@ export function Sidebar({
         </div>}
 
         {/* Skills */}
-        {sectionVisible('agentManager') && <div className={`border-b border-border ${degradedClass('agentManager')}`}>
+        {sectionVisible('agents') && <div className={`border-b border-border ${degradedClass('agents')}`}>
           <div className="flex items-center justify-between px-3 py-2">
             <button
               onClick={() => toggleSection('skills')}
@@ -556,7 +556,7 @@ export function Sidebar({
             >
               <span className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                 <Wrench className="h-3 w-3" />
-                Skills {degradedDot('agentManager')}
+                Skills {degradedDot('agents')}
                 {skills.length > 0 && (
                   <span className="text-accent">
                     {skills.reduce((sum, s) => sum + s.tools.length, 0)}
@@ -611,7 +611,7 @@ export function Sidebar({
         </div>}
 
         {/* Workflows */}
-        {sectionVisible('agentManager') && <div className={`border-b border-border ${degradedClass('agentManager')}`}>
+        {sectionVisible('agents') && <div className={`border-b border-border ${degradedClass('agents')}`}>
           <div className="flex items-center justify-between px-3 py-2">
             <button
               onClick={() => toggleSection('workflows')}
@@ -619,7 +619,7 @@ export function Sidebar({
             >
               <span className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                 <GitBranch className="h-3 w-3" />
-                Workflows {degradedDot('agentManager')}
+                Workflows {degradedDot('agents')}
                 {workflows && workflows.length > 0 && (
                   <span className="text-accent">{workflows.length}</span>
                 )}

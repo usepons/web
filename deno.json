@@ -1,6 +1,6 @@
 {
   "name": "@pons/web",
-  "version": "0.1.7",
+  "version": "0.1.71",
   "license": "MIT",
   "exports": "./serve.ts",
   "nodeModulesDir": "auto",

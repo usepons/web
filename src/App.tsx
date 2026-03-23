@@ -29,6 +29,7 @@ import { useToasts } from '@/hooks/useToasts';
 import { useUsage } from '@/hooks/useUsage';
 import { usePresence } from '@/hooks/usePresence';
 import { useSandbox } from '@/hooks/useSandbox';
+import { SandboxPreviewPanel } from '@/components/SandboxPreviewPanel';
 import { useRemote } from '@/hooks/useRemote';
 import { useProviderHealth } from '@/hooks/useProviderHealth';
 import { useSecurity } from '@/hooks/useSecurity';
@@ -68,6 +69,9 @@ const KNOWN_TOOL_NAMES = new Set([
   'send_message_to_agent', 'handoff_to_agent', 'check_agent_inbox',
   'complete_bootstrap', 'schedule_task', 'list_scheduled_tasks',
   'remove_scheduled_task',
+  'sandbox_create', 'sandbox_write', 'sandbox_edit', 'sandbox_run',
+  'sandbox_preview', 'sandbox_files', 'sandbox_read', 'sandbox_stop',
+  'sandbox_destroy', 'sandbox_promote',
 ]);
 
 function stripToolNamePollution(delta: string): string {
@@ -375,7 +379,10 @@ export default function App() {
   const { plans: allPlans, cancelPlan } = usePlans(onMessage);
   const { usage } = useUsage(onMessage);
   const { entries: presenceEntries, counts: presenceCounts } = usePresence(onMessage);
-  const { sandboxes } = useSandbox(onMessage);
+  const {
+    sandboxes, previewUrl: sandboxPreviewUrl, activeSandboxId,
+    consoleOutput: sandboxConsole, files: sandboxFiles, closeSandbox, clearConsole: clearSandboxConsole,
+  } = useSandbox(onMessage);
   const { status: remoteStatus } = useRemote(onMessage);
   const { profiles: providerProfiles, providers: providerList } = useProviderHealth(onMessage);
   const { results: securityResults, summary: securitySummary } = useSecurity();
@@ -444,7 +451,17 @@ export default function App() {
       const res = await apiFetch('/api/sessions');
       if (res.ok) {
         const data = await res.json();
-        if (Array.isArray(data)) setSessions(data);
+        if (Array.isArray(data)) {
+          // Map backend Session fields to frontend SessionInfo fields
+          const mapped = data.map((s: Record<string, unknown>) => ({
+            ...s,
+            createdAt: s.createdAt ?? s.startedAt,
+            lastActivityAt: s.lastActivityAt ?? s.lastActiveAt,
+            messageCount: s.messageCount ?? 0,
+            tokenCount: s.tokenCount ?? 0,
+          }));
+          setSessions(mapped);
+        }
       }
     } catch {
       // Silent
@@ -1020,6 +1037,10 @@ export default function App() {
 
   const handleSend = useCallback(
     (content: string, attachments?: WsAttachment[]) => {
+      if (!targetAgentId) {
+        addToast('Select an agent first', 'warn');
+        return;
+      }
       const ch = activeChannelIdRef.current;
       const st = getSessionState(ch);
       st.agentStatus = 'assembling';
@@ -1038,7 +1059,7 @@ export default function App() {
       // Pass sessionId so the server can resume existing sessions
       send(content, targetAgentId, activeSessionIdRef.current, attachments);
     },
-    [send, getSessionState, updateSessionMessages, targetAgentId, navigate, location.pathname],
+    [send, getSessionState, updateSessionMessages, targetAgentId, navigate, location.pathname, addToast],
   );
 
   const handleStop = useCallback(() => {
@@ -1208,44 +1229,51 @@ export default function App() {
 
   const handleDeleteSession = useCallback(
     async (sessionId: string) => {
+      // Capture current sessions before state update
+      const currentSessions = sessions;
+      const session = currentSessions.find((s) => s.id === sessionId);
+      const deletedChannelId = session?.channelId || sessionId;
+
       try {
         const res = await apiFetch(`/api/sessions/${sessionId}`, { method: 'DELETE' });
-        if (!res.ok) return;
-
-        // Remove parent + any child sessions (cascade)
-        setSessions((prev) => prev.filter((s) => s.id !== sessionId && s.parentSessionId !== sessionId));
-
-        const session = sessions.find((s) => s.id === sessionId);
-        const deletedChannelId = session?.channelId || sessionId;
-
-        // Clean up child session state
-        for (const child of sessions.filter((s) => s.parentSessionId === sessionId)) {
-          const childChannelId = child.channelId || child.id;
-          sessionStates.current.delete(childChannelId);
-          sessionIdToChannelId.current.delete(child.id);
-          loadedSessions.current.delete(child.id);
-        }
-
-        // Clean up parent state
-        sessionStates.current.delete(deletedChannelId);
-        sessionIdToChannelId.current.delete(sessionId);
-        loadedSessions.current.delete(sessionId);
-
-        if (activeChannelId === deletedChannelId || activeChannelId === sessionId) {
-          const newId = `web-${Date.now()}`;
-          setActiveChannelId(newId);
-          setChannelId(newId);
-          setActiveSessionId(undefined);
-          sessionStates.current.set(newId, createSessionState());
-          projectSession(newId);
-          setTargetAgentId(undefined);
-          navigate('/');
+        if (!res.ok) {
+          addToast('Failed to delete session', 'error');
+          return;
         }
       } catch {
-        // Silent
+        addToast('Failed to delete session', 'error');
+        return;
+      }
+
+      // Remove parent + any child sessions (cascade)
+      setSessions((prev) => prev.filter((s) => s.id !== sessionId && s.parentSessionId !== sessionId));
+
+      // Clean up child session state
+      for (const child of currentSessions.filter((s) => s.parentSessionId === sessionId)) {
+        const childChannelId = child.channelId || child.id;
+        sessionStates.current.delete(childChannelId);
+        sessionIdToChannelId.current.delete(child.id);
+        loadedSessions.current.delete(child.id);
+      }
+
+      // Clean up parent state
+      sessionStates.current.delete(deletedChannelId);
+      sessionIdToChannelId.current.delete(sessionId);
+      loadedSessions.current.delete(sessionId);
+
+      if (activeChannelId === deletedChannelId || activeChannelId === sessionId) {
+        const newId = `web-${Date.now()}`;
+        setActiveChannelId(newId);
+        setChannelId(newId);
+        setActiveSessionId(undefined);
+        sessionStates.current.set(newId, createSessionState());
+        projectSession(newId);
+        setTargetAgentId(undefined);
+        setSelectedAgentId(null);
+        navigate('/');
       }
     },
-    [sessions, activeChannelId, setChannelId, projectSession, navigate],
+    [sessions, activeChannelId, setChannelId, projectSession, navigate, addToast],
   );
 
   // Clicking an agent in sidebar: select it, start a new session targeting that agent
@@ -1438,47 +1466,64 @@ export default function App() {
 
         <main className="relative flex flex-1 flex-col overflow-hidden">
           {/* Chat — always mounted, hidden when on non-chat routes */}
-          <div className={`flex flex-1 flex-col overflow-hidden ${isChatRoute ? '' : 'hidden'}`}>
-            {activeSession && (
-              <SessionHeader
-                title={activeSession.title}
-                agentId={activeSession.agentId}
+          <div className={`flex flex-1 overflow-hidden ${isChatRoute ? '' : 'hidden'}`}>
+            {/* Chat column — shrinks to 50% when sandbox preview is active */}
+            <div className={`flex flex-col overflow-hidden ${sandboxPreviewUrl ? 'w-1/2' : 'flex-1'}`}>
+              {activeSession && (
+                <SessionHeader
+                  title={activeSession.title}
+                  agentId={activeSession.agentId}
+                  agentName={activeAgentName}
+                  isGroupSession={isGroupSession}
+                  groupAgentNames={groupAgentNames}
+                  onUpdateTitle={handleUpdateTitle}
+                />
+              )}
+              <ChatArea
+                messages={messages}
                 agentName={activeAgentName}
+                operatorName={activeSession?.identityVerified ? activeSession.identityName : activeSession?.userName}
+                selectedAgent={selectedAgentFull}
+                agents={agents}
                 isGroupSession={isGroupSession}
-                groupAgentNames={groupAgentNames}
-                onUpdateTitle={handleUpdateTitle}
+                agentNames={groupAgentNames}
+                onQuickMessage={handleSend}
+                onSelectAgent={handleSelectAgent}
+                onOpenAgentInfo={(agentId) => navigate(`/agents/${agentId}`)}
+                onInteractionResolve={handleInteractionResolve}
               />
+              <BottomPanel
+                agentStatus={agentStatus}
+                agentName={activeAgentName}
+                planSteps={planSteps}
+                hierarchicalPlan={hierarchicalPlan}
+              />
+              <MessageInput
+                onSend={handleSend}
+                onCommand={handleCommand}
+                onStop={handleStop}
+                disabled={status !== 'connected'}
+                isStreaming={isStreaming}
+                commands={commands}
+                agents={agents}
+                workflows={workflowDefs}
+                mentionableAgents={mentionableAgents}
+              />
+            </div>
+
+            {/* Sandbox preview panel — 50% width when active */}
+            {sandboxPreviewUrl && activeSandboxId && (
+              <div className="w-1/2">
+                <SandboxPreviewPanel
+                  previewUrl={sandboxPreviewUrl}
+                  files={sandboxFiles}
+                  consoleOutput={sandboxConsole}
+                  sandboxId={activeSandboxId}
+                  onClose={closeSandbox}
+                  onClearConsole={clearSandboxConsole}
+                />
+              </div>
             )}
-            <ChatArea
-              messages={messages}
-              agentName={activeAgentName}
-              operatorName={activeSession?.identityVerified ? activeSession.identityName : activeSession?.userName}
-              selectedAgent={selectedAgentFull}
-              agents={agents}
-              isGroupSession={isGroupSession}
-              agentNames={groupAgentNames}
-              onQuickMessage={handleSend}
-              onSelectAgent={handleSelectAgent}
-              onOpenAgentInfo={(agentId) => navigate(`/agents/${agentId}`)}
-              onInteractionResolve={handleInteractionResolve}
-            />
-            <BottomPanel
-              agentStatus={agentStatus}
-              agentName={activeAgentName}
-              planSteps={planSteps}
-              hierarchicalPlan={hierarchicalPlan}
-            />
-            <MessageInput
-              onSend={handleSend}
-              onCommand={handleCommand}
-              onStop={handleStop}
-              disabled={status !== 'connected'}
-              isStreaming={isStreaming}
-              commands={commands}
-              agents={agents}
-              workflows={workflowDefs}
-              mentionableAgents={mentionableAgents}
-            />
           </div>
 
           {/* Non-chat routes — overlay when active */}
@@ -1489,7 +1534,7 @@ export default function App() {
                 <Route
                   path="/agents/new"
                   element={
-                    <CapabilityGate service="agentManager" capabilities={capabilities}>
+                    <CapabilityGate service="agents" capabilities={capabilities}>
                       <CreateAgentModal
                         createAgent={createAgent}
                         onCreated={handleAgentCreated}
@@ -1501,7 +1546,7 @@ export default function App() {
                 <Route
                   path="/agents/:agentId"
                   element={
-                    <CapabilityGate service="agentManager" capabilities={capabilities}>
+                    <CapabilityGate service="agents" capabilities={capabilities}>
                       <AgentDetailRoute
                         getAgent={getAgent}
                         onStartSession={handleStartSessionWithAgent}
@@ -1514,7 +1559,7 @@ export default function App() {
                 <Route
                   path="/agents/:agentId/settings"
                   element={
-                    <CapabilityGate service="agentManager" capabilities={capabilities}>
+                    <CapabilityGate service="agents" capabilities={capabilities}>
                       <AgentSettingsRoute
                         getAgent={getAgent}
                         updateAgent={updateAgent}
@@ -1535,7 +1580,7 @@ export default function App() {
                 <Route
                   path="/skills/new"
                   element={
-                    <CapabilityGate service="agentManager" capabilities={capabilities}>
+                    <CapabilityGate service="agents" capabilities={capabilities}>
                       <CreateSkillModal
                         createSkill={createSkill}
                         onCreated={handleSkillCreated}
@@ -1547,7 +1592,7 @@ export default function App() {
                 <Route
                   path="/skills/:skillId"
                   element={
-                    <CapabilityGate service="agentManager" capabilities={capabilities}>
+                    <CapabilityGate service="agents" capabilities={capabilities}>
                       <SkillDetailRoute
                         getSkill={getSkill}
                         onOpenSettings={(skillId) => navigate(`/skills/${skillId}/settings`)}
@@ -1559,7 +1604,7 @@ export default function App() {
                 <Route
                   path="/skills/:skillId/settings"
                   element={
-                    <CapabilityGate service="agentManager" capabilities={capabilities}>
+                    <CapabilityGate service="agents" capabilities={capabilities}>
                       <SkillSettingsRoute
                         getSkill={getSkill}
                         updateSkill={updateSkill}
@@ -1576,7 +1621,7 @@ export default function App() {
                 <Route
                   path="/workflows"
                   element={
-                    <CapabilityGate service="agentManager" capabilities={capabilities}>
+                    <CapabilityGate service="agents" capabilities={capabilities}>
                       <WorkflowPanel
                         definitions={workflowDefs}
                         runs={workflowRuns}
@@ -1592,7 +1637,7 @@ export default function App() {
                 <Route
                   path="/workflows/new"
                   element={
-                    <CapabilityGate service="agentManager" capabilities={capabilities}>
+                    <CapabilityGate service="agents" capabilities={capabilities}>
                       <CreateWorkflowModal
                         createWorkflow={createWorkflow}
                         agents={agents}
@@ -1605,7 +1650,7 @@ export default function App() {
                 <Route
                   path="/workflows/:workflowId/settings"
                   element={
-                    <CapabilityGate service="agentManager" capabilities={capabilities}>
+                    <CapabilityGate service="agents" capabilities={capabilities}>
                       <WorkflowSettingsRoute
                         definitions={workflowDefs}
                         agents={agents}

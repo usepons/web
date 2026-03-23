@@ -29,16 +29,7 @@ export function Topbar({ connectionStatus, sessionCount, activeSession, activeSe
         <div className="relative flex items-center gap-2">
           <Cpu className="h-4 w-4 text-accent" />
           <span className="relative font-sans text-sm font-bold tracking-wider text-foreground">
-            CYBER
-            <span className="text-accent">AGENCY</span>
-          </span>
-          {/* Glitch layers */}
-          <span
-            className="pointer-events-none absolute left-7 top-0 font-sans text-sm font-bold tracking-wider text-cyan-400 opacity-0 hover:opacity-70"
-            style={{ animation: 'glitch1 2s ease-in-out infinite' }}
-            aria-hidden="true"
-          >
-            PONS
+            <span className="text-accent">PONS</span>
           </span>
         </div>
         <span className="hidden text-[10px] text-muted-foreground sm:inline">

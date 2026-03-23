@@ -39,6 +39,7 @@ const baseUrl = new URL('.', import.meta.url).href;
 interface ParsedArgs {
   port: number;
   gateway: string;
+  hostname: string;
   daemon: boolean;
   stop: boolean;
 }
@@ -47,20 +48,22 @@ function parseArgs(): ParsedArgs {
   const args = Deno.args;
   let port = 5173;
   let gateway = 'http://localhost:18790';
+  let hostname = '127.0.0.1';
   let daemon = false;
   let stop = false;
 
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--port' && args[i + 1]) port = parseInt(args[i + 1]);
     if (args[i] === '--gateway' && args[i + 1]) gateway = args[i + 1];
+    if (args[i] === '--host' && args[i + 1]) hostname = args[i + 1];
     if (args[i] === '-d' || args[i] === '--daemon' || args[i] === '--background') daemon = true;
     if (args[i] === 'stop' || args[i] === '--stop') stop = true;
   }
 
-  return { port, gateway, daemon, stop };
+  return { port, gateway, hostname, daemon, stop };
 }
 
-const { port, gateway, daemon, stop } = parseArgs();
+const { port, gateway, hostname, daemon, stop } = parseArgs();
 
 // ─── PID file for daemon management ───────────────────────────
 
@@ -111,7 +114,7 @@ if (stop) {
 
 if (daemon) {
   const cmd = new Deno.Command(Deno.execPath(), {
-    args: ['run', '-A', import.meta.url, '--port', String(port), '--gateway', gateway],
+    args: ['run', '-A', import.meta.url, '--port', String(port), '--gateway', gateway, '--host', hostname],
     stdin: 'null',
     stdout: 'null',
     stderr: 'null',
@@ -193,23 +196,128 @@ Deno.addSignalListener('SIGTERM', async () => {
   Deno.exit(0);
 });
 
-Deno.serve({ port, hostname: '0.0.0.0' }, async (req) => {
+const SECURITY_HEADERS: Record<string, string> = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; img-src 'self' data:",
+};
+
+function withSecurityHeaders(response: Response): Response {
+  const headers = new Headers(response.headers);
+  for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
+    headers.set(key, value);
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+// ─── Rate Limiting ──────────────────────────────────────────
+
+const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX = 120; // requests per minute per IP
+
+function checkRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const entry = rateLimitMap.get(ip);
+  if (!entry || now > entry.resetAt) {
+    rateLimitMap.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return true;
+  }
+  entry.count++;
+  return entry.count <= RATE_LIMIT_MAX;
+}
+
+// Periodically clean up stale rate limit entries
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, entry] of rateLimitMap) {
+    if (now > entry.resetAt) rateLimitMap.delete(ip);
+  }
+}, RATE_LIMIT_WINDOW_MS);
+
+// ─── CORS Origin Validation ─────────────────────────────────
+
+function isAllowedOrigin(origin: string | null): boolean {
+  if (!origin) return true; // same-origin requests have no Origin header
+  try {
+    const url = new URL(origin);
+    // Allow localhost on any port
+    return url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '::1';
+  } catch {
+    return false;
+  }
+}
+
+Deno.serve({ port, hostname }, async (req) => {
   const url = new URL(req.url);
 
-  // Proxy /api/* to gateway
+  // CORS origin validation for mutating requests
+  const origin = req.headers.get('Origin');
+  if (origin && !isAllowedOrigin(origin)) {
+    // Preflight
+    if (req.method === 'OPTIONS') {
+      return new Response(null, { status: 403 });
+    }
+    // Block cross-origin mutating requests
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      return withSecurityHeaders(new Response(JSON.stringify({ error: 'Forbidden: cross-origin request' }), {
+        status: 403,
+        headers: { 'content-type': 'application/json' },
+      }));
+    }
+  }
+
+  // Handle CORS preflight
+  if (req.method === 'OPTIONS' && origin) {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Access-Control-Allow-Origin': origin,
+        'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+        'Access-Control-Max-Age': '86400',
+      },
+    });
+  }
+
+  // Rate limiting for API endpoints
   if (url.pathname.startsWith('/api/')) {
-    const target = `${gateway}${url.pathname}${url.search}`;
+    const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+    if (!checkRateLimit(clientIp)) {
+      return withSecurityHeaders(new Response(JSON.stringify({ error: 'Too many requests' }), {
+        status: 429,
+        headers: { 'content-type': 'application/json', 'Retry-After': '60' },
+      }));
+    }
+  }
+
+  // Proxy /api/* to gateway — normalize path to prevent traversal
+  if (url.pathname.startsWith('/api/')) {
+    const normalized = new URL(url.pathname, 'http://localhost').pathname;
+    if (!normalized.startsWith('/api/')) {
+      return withSecurityHeaders(new Response(JSON.stringify({ error: 'Forbidden' }), {
+        status: 403,
+        headers: { 'content-type': 'application/json' },
+      }));
+    }
+    const target = `${gateway}${normalized}${url.search}`;
     try {
-      return await fetch(new Request(target, {
+      const res = await fetch(new Request(target, {
         method: req.method,
         headers: req.headers,
         body: req.body,
       }));
+      return withSecurityHeaders(res);
     } catch {
-      return new Response(JSON.stringify({ error: 'Gateway unavailable' }), {
+      return withSecurityHeaders(new Response(JSON.stringify({ error: 'Gateway unavailable' }), {
         status: 502,
         headers: { 'content-type': 'application/json' },
-      });
+      }));
     }
   }
 
@@ -229,13 +337,14 @@ Deno.serve({ port, hostname: '0.0.0.0' }, async (req) => {
 
   // Static files
   const res = await serveAsset(url.pathname);
-  if (res.status !== 404) return res;
+  if (res.status !== 404) return withSecurityHeaders(res);
 
   // SPA fallback — serve index.html for client-side routes
-  return serveAsset('/');
+  return withSecurityHeaders(await serveAsset('/'));
 });
 
 console.log(`\n  Pons Web Panel`);
-console.log(`  Local:   http://localhost:${port}/`);
+console.log(`  Local:   http://${hostname === '0.0.0.0' ? 'localhost' : hostname}:${port}/`);
 console.log(`  Gateway: ${gateway}`);
+console.log(`  Host:    ${hostname}${hostname === '0.0.0.0' ? ' (all interfaces — ensure auth is enabled)' : ''}`);
 console.log(`  Mode:    ${isLocal ? 'local' : 'remote (JSR)'}\n`);

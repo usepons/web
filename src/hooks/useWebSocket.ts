@@ -4,6 +4,27 @@ import { getSenderId, getSenderName } from '@/lib/identity';
 import { apiFetch } from '@/lib/api';
 import { getGatewayConfig } from '@/lib/gateway';
 
+// ─── Message Validation ─────────────────────────────────────
+
+const VALID_INBOUND_TYPES = new Set([
+  'stream:delta', 'stream:final', 'message', 'tool:start', 'tool:end',
+  'status', 'error', 'notification', 'session:updated', 'plan:update',
+  'run:stats', 'interaction:request', 'interaction:resolved',
+  'workflow:update', 'plan:update:v2', 'turn:end', 'usage:updated',
+  'run:cancelled', 'presence:snapshot', 'presence:delta',
+  'sandbox:created', 'sandbox:destroyed',
+  'remote:connected', 'remote:disconnected', 'remote:error',
+  'config:updated', 'failover:attempt', 'failover:exhausted',
+  'failover:profile_health', 'identity:linked', 'identity:unlinked',
+]);
+
+function validateInboundMessage(data: unknown): WsInboundMessage | null {
+  if (data == null || typeof data !== 'object') return null;
+  const msg = data as Record<string, unknown>;
+  if (typeof msg.type !== 'string' || !VALID_INBOUND_TYPES.has(msg.type)) return null;
+  return data as WsInboundMessage;
+}
+
 function buildWsUrl(): string {
   const { wsUrl } = getGatewayConfig();
 
@@ -17,14 +38,9 @@ function buildWsUrl(): string {
     base = `${proto}//${window.location.host}/ws`;
   }
 
-  // Attach auth token and channelType for gateway routing
-  const token = (window as unknown as Record<string, unknown>).__GATEWAY_AUTH_TOKEN__ as string
-    ?? import.meta.env.VITE_GATEWAY_AUTH_TOKEN;
+  // Attach channelType for gateway routing (token sent as first message after connect)
   const params = new URLSearchParams();
   params.set('channelType', 'web');
-  if (token) {
-    params.set('token', token);
-  }
   return `${base}?${params.toString()}`;
 }
 
@@ -90,6 +106,13 @@ export function useWebSocket(): UseWebSocketReturn {
         if (wsRef.current !== ws) return;
         reconnectAttemptRef.current = 0;
 
+        // Security: send auth token as first message (not in URL query string)
+        const token = (window as unknown as Record<string, unknown>).__GATEWAY_AUTH_TOKEN__ as string
+          ?? import.meta.env.VITE_GATEWAY_AUTH_TOKEN;
+        if (token) {
+          ws.send(JSON.stringify({ type: 'auth', token }));
+        }
+
         // Re-subscribe to all tracked channels on reconnect
         for (const ch of subscribedChannelsRef.current) {
           ws.send(JSON.stringify({ type: 'subscribe', channelId: ch }));
@@ -98,7 +121,12 @@ export function useWebSocket(): UseWebSocketReturn {
 
       ws.onmessage = (event) => {
         try {
-          const msg = JSON.parse(event.data) as WsInboundMessage;
+          const raw = JSON.parse(event.data);
+          const msg = validateInboundMessage(raw);
+          if (!msg) {
+            console.warn('[WS] unknown or malformed message type:', raw?.type);
+            return;
+          }
           for (const handler of handlersRef.current) {
             handler(msg);
           }

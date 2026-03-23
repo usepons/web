@@ -106,19 +106,19 @@ export function AgentPanel({
           <div className="grid grid-cols-2 gap-2">
             <div>
               <div className="font-mono text-[9px] text-muted-foreground">PROVIDER</div>
-              <div className="font-mono text-xs text-foreground">{agent.model.provider}</div>
+              <div className="font-mono text-xs text-foreground">{agent.model?.provider ?? agent.provider ?? '—'}</div>
             </div>
             <div>
               <div className="font-mono text-[9px] text-muted-foreground">MODEL</div>
-              <div className="font-mono text-xs text-foreground">{agent.model.model}</div>
+              <div className="font-mono text-xs text-foreground">{agent.model?.model ?? (typeof agent.model === 'string' ? agent.model : '—')}</div>
             </div>
             <div>
               <div className="font-mono text-[9px] text-muted-foreground">MAX TOKENS</div>
-              <div className="font-mono text-xs text-foreground">{agent.model.maxTokens.toLocaleString()}</div>
+              <div className="font-mono text-xs text-foreground">{agent.model?.maxTokens?.toLocaleString() ?? '—'}</div>
             </div>
             <div>
               <div className="font-mono text-[9px] text-muted-foreground">TEMPERATURE</div>
-              <div className="font-mono text-xs text-foreground">{agent.model.temperature}</div>
+              <div className="font-mono text-xs text-foreground">{agent.model?.temperature ?? '—'}</div>
             </div>
           </div>
         </div>
@@ -148,7 +148,7 @@ export function AgentPanel({
         )}
 
         {/* Skills */}
-        {agent.skills.length > 0 && (
+        {(agent.skills?.length ?? 0) > 0 && (
           <div className="border border-border bg-card p-4">
             <div className="mb-2 flex items-center gap-2">
               <Wrench className="h-3.5 w-3.5 text-accent" />
@@ -157,7 +157,7 @@ export function AgentPanel({
               </span>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {agent.skills.map((skill) => (
+              {(agent.skills ?? []).map((skill) => (
                 <span
                   key={skill}
                   className="border border-border bg-secondary/50 px-2 py-0.5 font-mono text-[10px] text-muted-foreground"

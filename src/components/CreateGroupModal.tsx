@@ -104,7 +104,7 @@ export function CreateGroupModal({ agents, onCreated, onClose }: CreateGroupModa
                     {agent.name}
                   </span>
                   <span className="font-mono text-[9px] text-muted-foreground truncate">
-                    {agent.id} · {agent.skills.length} skills
+                    {agent.id} · {agent.skills?.length ?? 0} skills
                   </span>
                 </div>
               </button>

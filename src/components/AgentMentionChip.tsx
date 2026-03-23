@@ -145,14 +145,14 @@ export const AgentMentionChip = memo(function AgentMentionChip({
                 <div className="flex items-center gap-1">
                   <Cpu className="h-2.5 w-2.5 text-muted-foreground" />
                   <span className="font-mono text-[9px] text-muted-foreground">
-                    {agent.model.model}
+                    {agent.model?.model ?? (typeof agent.model === 'string' ? agent.model : '—')}
                   </span>
                 </div>
-                {agent.skills.length > 0 && (
+                {(agent.skills?.length ?? 0) > 0 && (
                   <div className="flex items-center gap-1">
                     <Wrench className="h-2.5 w-2.5 text-muted-foreground" />
                     <span className="font-mono text-[9px] text-muted-foreground">
-                      {agent.skills.length} skill{agent.skills.length !== 1 ? 's' : ''}
+                      {(agent.skills?.length ?? 0)} skill{(agent.skills?.length ?? 0) !== 1 ? 's' : ''}
                     </span>
                   </div>
                 )}

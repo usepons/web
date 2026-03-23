@@ -18,6 +18,19 @@ export interface UseAgentsReturn {
   refresh: () => Promise<void>;
 }
 
+/** Normalize agent data from backend — ensures model is always an object and skills is always an array */
+// deno-lint-ignore no-explicit-any
+function normalizeAgent(raw: any): AgentInfo {
+  const model = typeof raw.model === 'string'
+    ? { provider: raw.provider ?? 'unknown', model: raw.model }
+    : (raw.model ?? { provider: raw.provider ?? 'unknown', model: 'unknown' });
+  return {
+    ...raw,
+    model,
+    skills: raw.skills ?? [],
+  };
+}
+
 export function useAgents(): UseAgentsReturn {
   const [agents, setAgents] = useState<AgentInfo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -27,7 +40,7 @@ export function useAgents(): UseAgentsReturn {
       const res = await apiFetch('/api/agents');
       if (res.ok) {
         const data = await res.json();
-        if (Array.isArray(data)) setAgents(data);
+        if (Array.isArray(data)) setAgents(data.map(normalizeAgent));
       }
     } catch {
       // Silent
@@ -43,7 +56,7 @@ export function useAgents(): UseAgentsReturn {
   const getAgent = useCallback(async (id: string): Promise<AgentFullInfo | null> => {
     try {
       const res = await apiFetch(`/api/agents/${id}`);
-      if (res.ok) return await res.json();
+      if (res.ok) return normalizeAgent(await res.json()) as AgentFullInfo;
     } catch {
       // Silent
     }

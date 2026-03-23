@@ -106,9 +106,9 @@ export const AssistantMessage = memo(function AssistantMessage({ message, agentN
             {!message.isStreaming && (
               <span>{message.timestamp.toLocaleTimeString()}</span>
             )}
-            <span className="flex items-center gap-1" title={`${message.stats.provider}/${message.stats.model}`}>
+            <span className="flex items-center gap-1" title={`${message.stats.provider}/${typeof message.stats.model === 'object' ? message.stats.model?.model : message.stats.model}`}>
               <Cpu className="h-2.5 w-2.5" />
-              {message.stats.model}
+              {typeof message.stats.model === 'object' ? message.stats.model?.model : message.stats.model}
             </span>
             <span className="flex items-center gap-1" title={`Prompt: ${message.stats.promptTokens} | Completion: ${message.stats.completionTokens}`}>
               <Database className="h-2.5 w-2.5" />
